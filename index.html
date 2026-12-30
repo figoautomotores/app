@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Figo Automotores: sistema de gestión</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Montserrat:wght@700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<section class="login" id="login">
+<img class="foto" src="img/portada.jpg" alt="Frente del local de Figo Automotores">
+<div class="lg"><img class="es" src="img/escudo.png" alt=""><img class="ma" src="img/marca.png" alt="Figo Automotores"></div>
+<div class="pres"><p class="a">SISTEMA DE GESTIÓN</p><h1>FIGO AUTOMOTORES</h1><p class="b">Plataforma centralizada de inventario, ventas, finanzas e interesados.</p><span class="chip">RESISTENCIA, CHACO</span><small>© 2026 Figo Automotores</small></div>
+<form class="ent" id="fl" autocomplete="off"><h2>INGRESAR</h2>
+<label class="f">USUARIO<input class="in" name="us" id="us" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej. daniel.benitez"></label>
+<div class="f"><label for="cl">CONTRASEÑA</label><div class="cl"><input class="in" id="cl" type="password" autocomplete="off"><button type="button" id="ver" aria-pressed="false" aria-label="Mostrar contraseña"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="no" d="M4 20 20 4"/></svg></button></div></div>
+<label class="rec"><input type="checkbox" id="rec">Recordar usuario</label>
+<button class="btn pri">INGRESAR</button><p class="pie2">Acceso exclusivo para personal<br>Demostración: entrás sin contraseña</p></form>
+</section>
+<div class="shell" id="shell" hidden>
+<aside class="side" id="side">
+<div class="brand"><img class="es" src="img/escudo.png" alt=""><img class="ma" src="img/marca.png" alt="Figo Automotores"></div>
+<nav aria-label="Menú principal" id="nav"></nav>
+<div class="pie"><label class="f">Ver el sistema como<select class="in" id="rol"><option>Dueño</option><option>Vendedor</option></select></label><button class="btn" id="salir">Cerrar sesión</button></div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="body">
+<header class="top">
+<button class="ib" id="menu" aria-label="Abrir menú"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<input class="in" id="q" type="search" placeholder="Buscar marca o modelo" aria-label="Buscar vehículo">
+<button class="btn" data-a="nuevo">+ Nuevo vehículo</button>
+<a class="btn pri" href="#venta" style="text-decoration:none;display:inline-flex;align-items:center">+ Nueva venta</a>
+</header>
+<main id="main"></main>
+</div>
+</div>
+<div class="ov" id="ov" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="js/app.js"></script>
+</body>
+</html>
