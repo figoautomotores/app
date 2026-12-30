@@ -75,3 +75,12 @@ s{color:var(--i2);font-size:13px;display:block}.sube{color:var(--ac);font-weight
 @media(max-width:1180px){.top2{grid-template-columns:minmax(0,1fr)}.top2 .kp{grid-template-columns:repeat(4,minmax(0,1fr))}.s2,.s3,.s4{grid-column:1/-1}.inv thead{display:none}.inv tr:not(.gr){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:14px;border-top:1px solid var(--bd)}.inv tr:not(.gr) td{border:0;padding:0;text-align:left}.inv td.w{grid-column:1/-1}.inv td[data-l]::before{content:attr(data-l);display:block;font:500 13px/20px "Plus Jakarta Sans",sans-serif;color:var(--i2)}.inv .gr{display:block}.inv .gr td{display:block}.act{justify-content:flex-start;flex-wrap:wrap}}
 @media(max-width:760px){.sale,.g3{grid-template-columns:minmax(0,1fr)}.top2 .kp{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}.lead{grid-template-columns:60px minmax(0,1fr)}.lead .btn,.lead .asg{grid-column:1/-1}
 .st thead{display:none}.st tr{display:grid;gap:4px;padding:12px;border-top:1px solid var(--bd)}.st td{border:0;padding:0;display:flex;justify-content:space-between;gap:12px;text-align:right}.st td::before{content:attr(data-l);font-family:'Plus Jakarta Sans',sans-serif;font-weight:500;color:var(--i2);text-align:left}}
+
+/* Ingreso y formularios del sistema real */
+.ent .mal{background:rgb(255 255 255/.94);color:var(--ah);border-radius:8px;padding:8px 12px;font-size:14px;line-height:20px;font-weight:600}
+.btn:disabled{opacity:.55;cursor:default}
+.yo{padding:0 4px;line-height:19px}.yo strong{display:block}.yo span{font-size:13px;color:var(--gt)}
+.vacio{align-items:center;text-align:center;padding:44px 20px;gap:14px}.vacio p{max-width:520px}
+.chk{display:flex;gap:10px;align-items:center;padding:9px 0;font-weight:500;cursor:pointer}.chk input{width:20px;height:20px;accent-color:var(--ac)}.chk span{margin-left:auto;color:var(--i2)}
+.dr footer .izq{margin-right:auto}.dr footer .btn{flex:none}.btn.peligro{color:var(--ah)}
+@media(min-width:621px){.btn.cel{display:none}}
