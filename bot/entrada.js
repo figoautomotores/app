@@ -141,5 +141,5 @@ async function listaVehiculos(env) {
 const escribir = (ruta, campos, currentDocument, parcial) => ({ update: { name: `${DB}/${ruta}`, fields: hacia(campos) }, currentDocument, ...(parcial ? { updateMask: { fieldPaths: Object.keys(campos) } } : {}) });
 const valor = v => typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? { doubleValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : Array.isArray(v) ? { arrayValue: { values: v.map(valor) } } : { stringValue: String(v ?? "") };
 const hacia = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, valor(v)]));
-const lee = v => "integerValue" in v ? +v.integerValue : "arrayValue" in v ? (v.arrayValue.values || []).map(lee) : "nullValue" in v ? null : Object.values(v)[0];
+const lee = v => "integerValue" in v ? +v.integerValue : "arrayValue" in v ? (v.arrayValue.values || []).map(lee) : "mapValue" in v ? desde(v.mapValue.fields) : "nullValue" in v ? null : Object.values(v)[0];
 const desde = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, lee(v)]));

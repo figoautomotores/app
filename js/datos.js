@@ -53,6 +53,8 @@ export function escuchar(perfil, aviso, error) {
   };
   const cortes = Object.entries(fuentes).map(([nombre, f]) =>
     onSnapshot(f, s => aviso(nombre, s.docs.map(d => ({ ...d.data(), id: d.id }))), e => error(e, nombre)));
+  // El vendedor lee los puntos del bot para ver la misma clasificación que el dueño.
+  if (!dueno) cortes.push(onSnapshot(ref("config", "bot"), d => aviso("config", d.exists() ? [{ ...d.data(), id: "bot" }] : []), e => console.warn("Se usan los puntos de fábrica", e.code)));
   return () => cortes.forEach(c => c());
 }
 

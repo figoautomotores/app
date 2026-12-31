@@ -1,8 +1,38 @@
 // Generado a partir de entrada.js. Pegar completo en Cloudflare Workers.
 
 // js/motor.js
-var PUNTOS = { "Compra en 30 días": 30, "Pidió turno": 25, "Pago definido": 20, "Modelo puntual": 15, "Entrega usado": 10 };
-var puntaje = (r) => (r || []).reduce((t, x) => t + (PUNTOS[x] || 0), 0);
+var PREGUNTAS = [
+  { k: "entrega", pregunta: "¿Contás con el monto de la entrega?", suma: "Sí, o paga de contado (una parte suma la mitad)", puntos: 30 },
+  { k: "plazo", pregunta: "¿Para cuándo pensás comprar?", suma: "Este mes", puntos: 25 },
+  { k: "turno", pregunta: "¿Querés coordinar un día para venir a verlo?", suma: "Sí", puntos: 20 },
+  { k: "pago", pregunta: "¿Cómo pensás pagarlo?", suma: "Contado, o entrega y cuotas", puntos: 10 },
+  { k: "vehiculo", pregunta: "¿Qué vehículo te interesa?", suma: "Elige uno puntual", puntos: 10 },
+  { k: "usado", pregunta: "¿Tenés un usado para entregar en parte de pago?", suma: "Sí", puntos: 5 }
+];
+var RESPUESTAS = {
+  "Tiene la entrega": ["entrega", 1],
+  "Paga de contado": ["entrega", 1],
+  "Tiene una parte de la entrega": ["entrega", 0.5],
+  "Compra en 30 días": ["plazo", 1],
+  "Pidió turno": ["turno", 1],
+  "Pago definido": ["pago", 1],
+  "Modelo puntual": ["vehiculo", 1],
+  "Entrega usado": ["usado", 1]
+};
+var pesosDe = (conf) => Object.fromEntries(PREGUNTAS.map((q) => {
+  const n = conf?.puntos?.[q.k];
+  return [q.k, Number.isFinite(n) && n >= 0 ? n : q.puntos];
+}));
+function califica(respuestas, conf) {
+  const w = pesosDe(conf), total = Object.values(w).reduce((a, b) => a + b, 0), mejor = {};
+  for (const r of respuestas || []) {
+    const [k, f] = RESPUESTAS[r] || [];
+    if (k) mejor[k] = Math.max(mejor[k] || 0, f);
+  }
+  const puntos = total ? Math.round(Object.entries(mejor).reduce((t, [k, f]) => t + w[k] * f, 0) / total * 100) : 0;
+  const plata = !w.entrega || mejor.entrega === 1;
+  return { puntos, nivel: puntos >= 60 && plata ? "alto" : puntos >= 30 ? "medio" : "bajo" };
+}
 var plano = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9$?+ ]/g, " ").replace(/\s+/g, " ").trim();
 var pesos = (n) => "$ " + Math.round(n).toLocaleString("es-AR");
 var nombreDe = (v) => `${v.marca || ""} ${v.modelo || ""} ${v.version || ""}`.replace(/\s+/g, " ").trim();
@@ -24,7 +54,12 @@ var PASOS = {
   pago: {
     texto: "¿Cómo pensás pagarlo?",
     opciones: () => [{ t: "Contado", p: "pago:Contado" }, { t: "Entrega y cuotas", p: "pago:Entrega y cuotas" }, { t: "Todavía no sé", p: "pago:" }],
-    lee: (t) => /no se|nose|ver|depende|no estoy segur/.test(t) ? "" : /contado|efectivo|transfer|todo junto/.test(t) ? "Contado" : /cuota|financ|credito|entrega|anticipo|prestamo|plan/.test(t) ? "Entrega y cuotas" : null
+    lee: (t) => NO.test(t) || /no se|nose|\bver\b|depende|no estoy segur/.test(t) ? "" : /contado|efectivo|transfer|todo junto/.test(t) ? "Contado" : /cuota|financ|credito|entrega|anticipo|prestamo|plan/.test(t) ? "Entrega y cuotas" : null
+  },
+  entrega: {
+    texto: (x) => x.auto?.ent ? `La entrega es de ${pesos(x.auto.ent)}. ¿Contás con ese monto?` : "¿Ya contás con dinero para la entrega?",
+    opciones: () => [{ t: "Sí, lo tengo", p: "entrega:si" }, { t: "Tengo una parte", p: "entrega:parte" }, { t: "Todavía no", p: "entrega:no" }],
+    lee: (t) => /parte|mitad|falta|algo|un poco|casi|menos/.test(t) ? "parte" : NO.test(t) || /no (llego|tengo|cuento|me alcanza)|no se/.test(t) ? "no" : SI.test(t) || /tengo|cuento|llego|dispongo/.test(t) ? "si" : null
   },
   usado: {
     texto: "¿Tenés un usado para entregar en parte de pago?",
@@ -42,14 +77,14 @@ var PASOS = {
     lee: () => null
   }
 };
-var ORDEN = ["vehiculo", "plazo", "pago", "usado", "turno", "contacto"];
+var ORDEN = ["vehiculo", "plazo", "pago", "entrega", "usado", "turno", "contacto"];
 var TEMAS = [
   ["humano", /asesor|vendedor|persona|humano|alguien que|hablar con|me llam|llamen|llamame/],
   ["baja", /no me escrib|dejen de escribir|dejame de|basta|no molest|\bstop\b/],
   ["direccion", /donde (estan|queda|es|se)|direccion|ubicacion|ubicados|como llego|que parte|local\b/],
   ["horario", /horario|a que hora|que hora|abren|cierran|abierto|atienden/],
   ["financiacion", /requisito|que piden|que necesito|dni|recibo de sueldo|garante|banco|veraz|interes(es)?\b|tasa|financia/],
-  ["usados", /toman|permuta|reciben|aceptan.*(usado|auto|moto)|parte de pago/],
+  ["usados", /tom(an|as)\b|permuta|reciben|aceptan.*(usado|auto|moto)|parte de pago/],
   ["garantia", /garantia|service|servicio tecnico/],
   ["entrega", /cuando (lo )?entregan|entrega inmediata|demora|envio|envian|a domicilio/],
   ["turno", /verlo|ver el auto|probar|test drive|turno|visita|pasar a ver|ir a ver|puedo ver|quiero ver/],
@@ -60,6 +95,12 @@ var TEMAS = [
   ["gracias", /^(muchas )?gracias|^mil gracias|^genial|^barbaro/],
   ["saludo", /^(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|que tal)/]
 ];
+function monto(texto) {
+  const a = String(texto).match(/(\d+(?:[.,]\d+)?)\s*(?:millones|millon|millón|palos?)/i);
+  if (a) return Math.round(parseFloat(a[1].replace(",", ".")) * 1e6);
+  const b = String(texto).match(/(?<![\d.])\d{1,3}(?:\.\d{3}){2,}(?![\d.])/);
+  return b ? +b[0].replace(/\./g, "") : 0;
+}
 var esPregunta = (t) => /\?/.test(t) || /^(cuanto|que |cual|donde|como|cuando|tienen|tenes|hacen|aceptan|toman|puedo|hay |me pas|quisiera saber|queria saber|precio|info)/.test(t);
 function buscaAutos(t, lista) {
   const w = new Set(t.replace(/\?/g, " ").split(" ")), plata = /mill|\$|mil\b/.test(t);
@@ -116,16 +157,19 @@ function contesta(tema, e, x) {
       return "";
   }
 }
-function clasifica(e) {
+function clasifica(e, conf) {
   const d = e.datos, r = [];
+  if (d.pago === "Contado") r.push("Paga de contado");
+  else if (d.entrega === "si") r.push("Tiene la entrega");
+  else if (d.entrega === "parte") r.push("Tiene una parte de la entrega");
   if (d.plazo === "si") r.push("Compra en 30 días");
   if (d.turno === "si") r.push("Pidió turno");
   if (d.pago) r.push("Pago definido");
   if (e.vehiculo) r.push("Modelo puntual");
   if (d.usado === "si") r.push("Entrega usado");
-  return { respuestas: r, puntos: puntaje(r) };
+  return { respuestas: r, ...califica(r, conf) };
 }
-var cierre = (e) => clasifica(e).puntos >= 60 ? "¡Listo! Le paso tu consulta a un asesor para que te contacte lo antes posible." : "¡Gracias! Dejo tu consulta registrada. Si querés saber algo más, escribime por acá.";
+var cierre = (e, conf) => clasifica(e, conf).nivel === "alto" ? "¡Listo! Le paso tu consulta a un asesor para que te contacte lo antes posible." : "¡Gracias! Dejo tu consulta registrada. Si querés saber algo más, escribime por acá.";
 function aplica(e, paso, val) {
   if (paso === "auto") {
     e.vehiculo = val;
@@ -138,8 +182,9 @@ function aplica(e, paso, val) {
 function responder(previo, mensaje, contexto) {
   const e = { ...estadoNuevo(), ...structuredClone(previo || {}) };
   const x = { conf: contexto.conf || {}, lista: (contexto.vehiculos || []).filter((v) => v.estado !== "Vendido").sort((a, b) => nombreDe(a).localeCompare(nombreDe(b))) };
+  const w = pesosDe(x.conf), antes = x.lista.find((v) => v.id === e.vehiculo);
   const t = plano(mensaje.texto), salida = [], dice = (texto, opciones) => texto && salida.push(opciones ? { texto, opciones } : { texto });
-  if (e.humano) return { estado: e, mensajes: [], ...clasifica(e) };
+  if (e.humano) return { estado: e, mensajes: [], ...clasifica(e, x.conf) };
   let partes = [], entendio = false;
   if (!e.saludo) {
     partes.push(`¡Hola${contexto.nombre ? " " + contexto.nombre : ""}! Soy el asistente automático de Figo Automotores.`);
@@ -155,7 +200,8 @@ function responder(previo, mensaje, contexto) {
     partes.push("Por ahora solo puedo leer mensajes de texto.");
     entendio = true;
   } else {
-    const tel = (mensaje.texto.match(/(?:\+?\d[\s().-]*){8,15}/) || [])[0];
+    const plata = monto(mensaje.texto);
+    const tel = plata ? "" : (mensaje.texto.match(/(?:\+?\d[\s().-]*){8,15}/) || [])[0];
     const digitos = tel ? tel.replace(/\D/g, "") : "";
     if (digitos.length >= 8 && (e.paso === "contacto" || digitos.length >= 10)) {
       e.datos.telefono = digitos;
@@ -164,7 +210,25 @@ function responder(previo, mensaje, contexto) {
       aplica(e, "contacto", "si");
       entendio = true;
     }
-    const autos2 = e.paso === "usado" && !esPregunta(t) || /\b(tengo|entrego|entregaria|mi) (un|una|el|la)?\b/.test(t) ? [] : buscaAutos(t, x.lista);
+    if (plata && !/cuanto|precio/.test(t) && (e.paso === "entrega" || /tengo|cuento|dispongo/.test(t))) {
+      e.datos.monto = plata;
+      entendio = true;
+    }
+    if (/(de|al) contado|en efectivo/.test(t) && !esPregunta(t) && !e.hechas.includes("pago")) {
+      aplica(e, "pago", "Contado");
+      entendio = true;
+    }
+    if (e.paso !== "plazo" && !e.hechas.includes("plazo") && /este mes|esta semana|cuanto antes|urgente|lo antes posible/.test(t)) {
+      aplica(e, "plazo", "si");
+      entendio = true;
+    }
+    const propio = /\b(?:(?:tengo|entrego|entregaria|doy) (?:un|una|el|la|mi)|mi) (?!duda|consulta|pregunta|nombre|numero|telefono|whatsapp|correo|mail|problema|presupuesto|idea|parte|mitad|entrega|plata|dinero)[a-z0-9]+(?: (?:para|en) (?:entregar|parte de pago|permuta))?/;
+    const suyo = (t.match(propio) || [""])[0], resto = t.replace(propio, " ").trim();
+    if (suyo && e.paso !== "usado" && !e.hechas.includes("usado") && /entrego|entregaria|doy|entregar|parte de pago|permuta|\b(auto|moto|camioneta|usado)\b/.test(suyo) && !esPregunta(t)) {
+      aplica(e, "usado", "si");
+      entendio = true;
+    }
+    const autos2 = e.paso === "usado" && !esPregunta(t) ? [] : buscaAutos(resto, x.lista);
     let nuevo = false;
     if (autos2.length === 1) {
       nuevo = e.vehiculo !== autos2[0].id;
@@ -174,7 +238,7 @@ function responder(previo, mensaje, contexto) {
     const pregunta = esPregunta(t), q = PASOS[e.paso];
     let leido = null;
     if (q && !pregunta && !digitos) {
-      leido = q.lee(t);
+      leido = q.lee(e.paso === "pago" && suyo ? resto : t);
       if (leido !== null) {
         aplica(e, e.paso, leido);
         entendio = true;
@@ -189,17 +253,17 @@ function responder(previo, mensaje, contexto) {
       }
       entendio = entendio || e.datos.contacto === "no";
     }
-    const temas = leido === null || pregunta ? TEMAS.filter(([, r]) => r.test(t)).map(([k]) => k) : [];
+    const temas = leido === null || pregunta ? TEMAS.filter(([, r]) => r.test(suyo && !pregunta ? resto : t)).map(([k]) => k) : [];
     if (temas.includes("baja")) {
       e.humano = e.baja = true;
       dice("Entendido, no te escribo más. Si necesitás algo, dejanos un mensaje y te responde una persona.");
-      return { estado: e, mensajes: salida, ...clasifica(e) };
+      return { estado: e, mensajes: salida, ...clasifica(e, x.conf) };
     }
     if (temas.includes("humano")) {
       e.humano = true;
       e.pendientes.push("Pidió hablar con una persona");
       dice([...partes, "Dale, le aviso a un asesor para que siga la conversación por acá."].join(" "));
-      return { estado: e, mensajes: salida, ...clasifica(e) };
+      return { estado: e, mensajes: salida, ...clasifica(e, x.conf) };
     }
     if (temas.includes("turno")) {
       aplica(e, "turno", "si");
@@ -212,7 +276,7 @@ function responder(previo, mensaje, contexto) {
       dice("¿Cuál te interesa?", autos2.slice(0, 12).map((v) => ({ t: corto(`${v.version || v.modelo} ${v.km ? v.anio || "" : "0 km"}`.trim()), p: "auto:" + v.id })));
       e.paso = "vehiculo";
       e.dudas = 0;
-      return { estado: e, mensajes: salida, ...clasifica(e) };
+      return { estado: e, mensajes: salida, ...clasifica(e, x.conf) };
     }
     let tt = temas.filter((k) => !["turno", "saludo"].includes(k));
     if (tt.includes("financiacion") && !/precio|cuanto|valor|sale|vale/.test(t)) tt = tt.filter((k) => k !== "precio");
@@ -235,6 +299,13 @@ function responder(previo, mensaje, contexto) {
       if (partes.length === 0) partes.push("¡Hola de nuevo!");
     }
   }
+  x.auto = x.lista.find((v) => v.id === e.vehiculo);
+  if (x.auto && antes && x.auto.id !== antes.id && (x.auto.ent || 0) > (antes.ent || 0) && e.datos.entrega === "si") {
+    delete e.datos.entrega;
+    e.hechas = e.hechas.filter((p) => p !== "entrega");
+    e.fin = false;
+  }
+  if (e.datos.monto && (x.auto?.ent || e.paso === "entrega")) aplica(e, "entrega", x.auto?.ent && e.datos.monto < x.auto.ent ? "parte" : "si");
   if (!entendio) {
     e.dudas++;
     const duda = String(mensaje.texto).trim().slice(0, 120);
@@ -242,25 +313,26 @@ function responder(previo, mensaje, contexto) {
     if (e.dudas >= 2) {
       e.humano = true;
       dice([...partes, "Prefiero que te responda una persona. Ya le aviso a un asesor para que siga por acá."].join(" "));
-      return { estado: e, mensajes: salida, ...clasifica(e) };
+      return { estado: e, mensajes: salida, ...clasifica(e, x.conf) };
     }
     partes.push(partes.length ? "Anoté tu consulta para que la vea un asesor." : "No estoy seguro de haber entendido. Se lo dejo anotado a un asesor.");
   } else e.dudas = 0;
   return cerrar(false);
   function cerrar(quieto) {
     e.pendientes = e.pendientes.slice(-8);
-    const sig = quieto ? null : ORDEN.find((p) => !e.hechas.includes(p) && !(p === "vehiculo" && (e.vehiculo || !x.lista.length)));
+    const sig = quieto ? null : ORDEN.find((p) => !e.hechas.includes(p) && !(p === "vehiculo" && (e.vehiculo || !x.lista.length)) && !(p === "entrega" && e.datos.pago === "Contado") && (p === "vehiculo" || p === "contacto" || w[p] > 0));
     if (!quieto && !sig && !e.fin) {
       e.fin = true;
       e.paso = "";
-      partes.push(cierre(e));
+      partes.push(cierre(e, x.conf));
     }
     dice(partes.join(" ").replace(/ (?=0 km:)/, "\n"));
     if (sig) {
       e.paso = sig;
-      dice(PASOS[sig].texto, PASOS[sig].opciones(x));
+      const q = PASOS[sig].texto;
+      dice(typeof q === "function" ? q(x) : q, PASOS[sig].opciones(x));
     }
-    return { estado: e, mensajes: salida, ...clasifica(e) };
+    return { estado: e, mensajes: salida, ...clasifica(e, x.conf) };
   }
 }
 
@@ -412,7 +484,7 @@ async function listaVehiculos(env) {
 var escribir = (ruta, campos, currentDocument, parcial) => ({ update: { name: `${DB}/${ruta}`, fields: hacia(campos) }, currentDocument, ...parcial ? { updateMask: { fieldPaths: Object.keys(campos) } } : {} });
 var valor = (v) => typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? { doubleValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : Array.isArray(v) ? { arrayValue: { values: v.map(valor) } } : { stringValue: String(v ?? "") };
 var hacia = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, valor(v)]));
-var lee = (v) => "integerValue" in v ? +v.integerValue : "arrayValue" in v ? (v.arrayValue.values || []).map(lee) : "nullValue" in v ? null : Object.values(v)[0];
+var lee = (v) => "integerValue" in v ? +v.integerValue : "arrayValue" in v ? (v.arrayValue.values || []).map(lee) : "mapValue" in v ? desde(v.mapValue.fields) : "nullValue" in v ? null : Object.values(v)[0];
 var desde = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, lee(v)]));
 export {
   entrada_default as default

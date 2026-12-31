@@ -89,10 +89,10 @@ service cloud.firestore {
       allow delete: if dueno();
     }
 
-    // Configuración: qué responde el bot.
+    // Configuración: qué responde el bot y cuánto vale cada respuesta.
     match /config/{id} {
       allow read, write: if dueno();
-      allow get: if bot() && id == 'bot';
+      allow get: if activo() && id == 'bot';
     }
 
     // Todo lo demás, cerrado.
