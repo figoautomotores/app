@@ -12,6 +12,13 @@ service cloud.firestore {
     function dueno() {
       return activo() && perfil().rol == 'dueno';
     }
+    // Personas de la empresa. El bot tiene su propio usuario, con permisos mínimos.
+    function equipo() {
+      return activo() && perfil().rol in ['dueno', 'vendedor'];
+    }
+    function bot() {
+      return activo() && perfil().rol == 'bot';
+    }
     // Campos que cambian en una modificación.
     function cambia() {
       return request.resource.data.diff(resource.data).affectedKeys();
@@ -24,7 +31,7 @@ service cloud.firestore {
       allow list: if dueno();
       allow create, update: if dueno()
         && request.auth.uid != uid
-        && request.resource.data.rol in ['dueno', 'vendedor']
+        && request.resource.data.rol in ['dueno', 'vendedor', 'bot']
         && request.resource.data.activo is bool;
       allow delete: if false;
     }
@@ -34,12 +41,12 @@ service cloud.firestore {
       allow read: if activo();
       allow create, delete: if dueno();
       allow update: if dueno()
-        || (activo() && cambia().hasOnly(['estado', 'pub', 'viejo', 'desc']));
+        || (equipo() && cambia().hasOnly(['estado', 'pub', 'viejo', 'desc']));
     }
 
     // Fotos grandes, una por vehículo.
     match /fotos/{id} {
-      allow read: if activo();
+      allow read: if equipo();
       allow delete: if dueno();
       allow create, update: if dueno()
         && request.resource.data.data is string
@@ -53,20 +60,39 @@ service cloud.firestore {
 
     // Ventas. El vendedor registra y ve solo las suyas.
     match /ventas/{id} {
-      allow read: if dueno() || (activo() && resource.data.vendedor == request.auth.uid);
+      allow read: if dueno() || (equipo() && resource.data.vendedor == request.auth.uid);
       allow create: if request.resource.data.precio is number
         && request.resource.data.precio > 0
-        && (dueno() || (activo() && request.resource.data.vendedor == request.auth.uid));
+        && (dueno() || (equipo() && request.resource.data.vendedor == request.auth.uid));
       allow update, delete: if dueno();
     }
 
     // Interesados. El vendedor carga y ve los suyos, y marca si ya llamó.
     match /interesados/{id} {
-      allow read: if dueno() || (activo() && resource.data.vendedor == request.auth.uid);
-      allow create: if dueno() || (activo() && request.resource.data.vendedor == request.auth.uid);
+      allow read: if dueno() || (equipo() && resource.data.vendedor == request.auth.uid);
+      allow create: if dueno()
+        || (equipo() && request.resource.data.vendedor == request.auth.uid)
+        || (bot() && id.matches('fb_.*') && request.resource.data.vendedor == '');
+      allow get: if bot() && id.matches('fb_.*');
       allow update: if dueno()
-        || (activo() && resource.data.vendedor == request.auth.uid && cambia().hasOnly(['llamado']));
+        || (bot() && id.matches('fb_.*') && cambia().hasOnly(['nombre', 'telefono', 'vehiculo', 'respuestas', 'nota', 'actualizado']))
+        || (equipo() && resource.data.vendedor == request.auth.uid && cambia().hasOnly(['llamado']));
       allow delete: if dueno();
+    }
+
+    // Conversaciones del bot. El vendedor ve las de los interesados que tiene a cargo.
+    match /chats/{id} {
+      allow read: if dueno() || (equipo() && resource.data.vendedor == request.auth.uid);
+      allow get: if bot();
+      allow create: if bot() && request.resource.data.vendedor == '';
+      allow update: if dueno() || (bot() && !cambia().hasAny(['vendedor']));
+      allow delete: if dueno();
+    }
+
+    // Configuración: qué responde el bot.
+    match /config/{id} {
+      allow read, write: if dueno();
+      allow get: if bot() && id == 'bot';
     }
 
     // Todo lo demás, cerrado.

@@ -1,25 +1,27 @@
 // Pantallas y acciones del sistema.
 import * as datos from './datos.js';
 import { placa, grande } from './placa.js';
+import { responder, estadoNuevo, puntaje, PUNTOS as PT } from './motor.js';
 import { $, esc, num, mil, $$, sum, nom, hoy, fecha, CAR, IC } from './util.js';
 
 /* ================= Estado ================= */
-const VACIO=()=>({yo:null,vehiculos:[],ventas:[],interesados:[],costos:[],usuarios:[],listo:new Set});
+const VACIO=()=>({yo:null,vehiculos:[],ventas:[],interesados:[],costos:[],usuarios:[],config:[],listo:new Set});
 let S=VACIO(),cortar=null,cortarPerfil=null,pendiente=false,elegido='';
 const F={cat:'',est:'',q:''};
 const CATS=['Autos Nuevos','Autos Usados'];
 const D=()=>S.yo?.rol==='dueno';
-const ROL={dueno:'Dueño',vendedor:'Vendedor'};
+const ROL={dueno:'Dueño',vendedor:'Vendedor',bot:'Bot'};
+const confBot=()=>S.config.find(c=>c.id==='bot')||{};
 const by=id=>S.vehiculos.find(v=>v.id===id);
 const costo=id=>S.costos.find(c=>c.id===id)?.costo||0;
 const stock=()=>S.vehiculos.filter(v=>v.estado!=='Vendido');
-const equipo=()=>S.usuarios.filter(u=>u.activo).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+const equipo=()=>S.usuarios.filter(u=>u.activo&&u.rol!=='bot').sort((a,b)=>a.nombre.localeCompare(b.nombre));
 const persona=uid=>uid===S.yo.uid?S.yo.nombre:S.usuarios.find(u=>u.id===uid)?.nombre||'Sin asignar';
 const mes=f=>String(f||'').slice(0,7);
 
 /* ================= Interesados: puntaje ================= */
-const PT={'Compra en 30 días':30,'Pidió turno':25,'Pago definido':20,'Modelo puntual':15,'Entrega usado':10};
-const pts=l=>sum(l.respuestas||[],x=>PT[x]||0);
+// Los puntos están en motor.js, así la app y el bot clasifican igual.
+const pts=l=>puntaje(l.respuestas);
 
 /* ================= Piezas de pantalla ================= */
 const foto=v=>v.mini||v.img;
@@ -76,8 +78,8 @@ ventas(){const O=[...S.ventas].sort((a,b)=>String(b.fecha).localeCompare(String(
   +(D()&&V.length?`<section class="box"><h2>Vendido por vendedor este mes</h2>${bars([...new Set(V.map(s=>s.vendedor))].map(u=>{const x=V.filter(s=>s.vendedor===u),t=sum(x,s=>s.precio);return[x[0].vendedorNombre,t,$$(t)]}).sort((a,b)=>b[1]-a[1]))}</section>`:'')},
 
 interesados(){const L=[...S.interesados].sort((a,b)=>!!a.llamado-!!b.llamado||pts(b)-pts(a));
-  return ph('Interesados',D()?'Cargá cada consulta y el sistema suma los puntos. Arriba quedan los que tienen intención real de comprar.':'Los interesados a tu cargo, ordenados por puntaje.','<button class="btn pri" data-a="interesado">+ Nuevo interesado</button>')
-  +(L.map(l=>{const p=pts(l),v=by(l.vehiculo);return`<article class="box lead"><div><div class="sc">${p}</div><small style="text-align:center">puntos</small></div><div><strong>${esc(l.nombre)}</strong> <span class="tag ${p>=60?'ok':p>=30?'wa':''}">${p>=60?'Interés alto':p>=30?'Interés medio':'Consulta general'}</span>${l.llamado?' <span class="tag">Ya llamado</span>':''}<small>${[l.telefono,v&&nom(v),l.origen].filter(Boolean).map(esc).join(' · ')}</small>${l.nota?`<small>${esc(l.nota)}</small>`:''}<div class="ans">${(l.respuestas||[]).map(x=>`<span class="tag">${esc(x)} +${PT[x]||0}</span>`).join('')}</div></div><div class="asg" style="display:flex;flex-direction:column;gap:8px">${D()?`<label class="f">Vendedor a cargo<select class="in" data-c="asig" data-v="${l.id}">${op([['','Sin asignar'],...equipo().map(u=>[u.id,u.nombre])],l.vendedor||'')}</select></label>`:''}<div class="bar"><button class="btn ${l.llamado?'':'pri'}" data-a="llamado" data-v="${l.id}">${l.llamado?'Volver a pendiente':'Ya lo llamé'}</button>${D()?`<button class="btn peligro" data-a="borraint" data-v="${l.id}">Borrar</button>`:''}</div></div></article>`}).join('')||vacio('Todavía no hay interesados. Cargá a la primera persona que consultó.'))},
+  return ph('Interesados',D()?'El bot los clasifica solo, y también podés cargarlos a mano. Arriba quedan los que tienen intención real de comprar.':'Los interesados a tu cargo, ordenados por puntaje.','<button class="btn pri" data-a="interesado">+ Nuevo interesado</button>')
+  +(L.map(l=>{const p=pts(l),v=by(l.vehiculo);return`<article class="box lead"><div><div class="sc">${p}</div><small style="text-align:center">puntos</small></div><div><strong>${esc(l.nombre)}</strong> <span class="tag ${p>=60?'ok':p>=30?'wa':''}">${p>=60?'Interés alto':p>=30?'Interés medio':'Consulta general'}</span>${l.llamado?' <span class="tag">Ya llamado</span>':''}<small>${[l.telefono,v&&nom(v),l.origen].filter(Boolean).map(esc).join(' · ')}</small>${l.nota?`<small style="white-space:pre-line">${esc(l.nota)}</small>`:''}<div class="ans">${(l.respuestas||[]).map(x=>`<span class="tag">${esc(x)} +${PT[x]||0}</span>`).join('')}</div></div><div class="asg" style="display:flex;flex-direction:column;gap:8px">${D()?`<label class="f">Vendedor a cargo<select class="in" data-c="asig" data-v="${l.id}">${op([['','Sin asignar'],...equipo().map(u=>[u.id,u.nombre])],l.vendedor||'')}</select></label>`:''}<div class="bar"><button class="btn ${l.llamado?'':'pri'}" data-a="llamado" data-v="${l.id}">${l.llamado?'Volver a pendiente':'Ya lo llamé'}</button>${l.bot?`<button class="btn" data-a="chat" data-v="${l.id}">Ver conversación</button>`:''}${D()?`<button class="btn peligro" data-a="borraint" data-v="${l.id}">Borrar</button>`:''}</div></div></article>`}).join('')||vacio('Todavía no hay interesados. Cargá a la primera persona que consultó.'))},
 
 clientes(){const m=new Map;for(const s of [...S.ventas].sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)))){const k=(s.cliente+'|'+(s.telefono||'').replace(/\D/g,'')).toLowerCase(),c=m.get(k)||{n:s.cliente,t:s.telefono,a:[],p:0};c.a.push(s.auto);c.p+=s.precio;m.set(k,c)}
   return ph('Clientes','Se cargan solos con cada venta')+tb(['Cliente','Teléfono','Compró','Total'],[...m.values()].map(c=>[esc(c.n),esc(c.t||'Sin cargar'),esc(c.a.join(', ')),n_($$(c.p))]),'Los clientes aparecen cuando registres la primera venta.')},
@@ -89,6 +91,10 @@ stock(){const k=stock(),t=c=>sum(k.filter(v=>v.cat===c),v=>v.precio||0),s=k.filt
 invertido(){const k=stock(),c=sum(k,v=>costo(v.id)),ok=k.filter(v=>v.precio&&costo(v.id)),s=k.filter(v=>!costo(v.id)).length;return ph('Valor invertido','El costo de los vehículos que están en stock')+kp([['Invertido',$$(c),s?`${s} sin costo cargado`:k.length+' vehículos'],['Ganancia esperada',$$(sum(ok,v=>v.precio-costo(v.id))),`De ${ok.length} vehículos con precio y costo`]])+(k.length?`<section class="box">${bars(k.map(v=>[nom(v),costo(v.id),costo(v.id)?$$(costo(v.id)):'Sin costo']))}</section>`:vacio('No hay vehículos en stock.'))},
 
 publicaciones(){const k=stock();return ph('Publicaciones','Cada placa se arma sola con los datos del vehículo. Si cambia el precio, cambia la placa.')+(k.length?`<div class="pubs">${k.map(v=>`<article class="pub">${cv(v,640)}<div>${tP(v)}<strong>${esc(nom(v))}</strong><button class="btn ${v.viejo?'pri':''}" data-a="publicar" data-v="${v.id}">${v.viejo?'Volver a publicar':v.pub==='Sin publicar'?'Preparar publicación':'Ver publicación'}</button></div></article>`).join('')}</div>`:vacio('Las placas aparecen cuando cargues vehículos.'))},
+
+bot(){const c=confBot(),a=(k,t,p,h='')=>`<label class="f">${t}<textarea class="in" name="${k}" rows="2" maxlength="600" placeholder="${p}">${esc(c[k]||'')}</textarea>${h?`<small>${h}</small>`:''}</label>`;
+  return ph('Bot de Messenger','Responde las consultas, clasifica a cada persona y la deja en Interesados.')+`<div class="two grow" style="align-items:stretch"><form class="box" id="fb"><h2>Qué responde</h2><label class="chk"><input type="checkbox" name="activo" ${c.activo===false?'':'checked'}>El bot contesta los mensajes</label>${a('direccion','Dirección','Ej. Av. Hernandarias 963, Resistencia')+a('horario','Horario de atención','Ej. lunes a viernes de 8 a 12 y de 16 a 20')+a('financiacion','Requisitos de financiación','Qué se pide y con quién se financia')+a('usados','¿Toman usados?','Ej. Sí, los tasamos en el local')+a('garantia','Garantía','Qué garantía tienen los 0 km y los usados')+a('entrega','Plazo de entrega','Ej. entrega inmediata en unidades en stock')}<p class="m">Los precios, las cuotas y la disponibilidad los toma del Inventario. Si dejás algo vacío, el bot no inventa: lo deriva a un asesor.</p><button class="btn pri" style="align-self:start">Guardar respuestas</button></form>
+  <section class="box"><div class="bar"><h2>Probalo acá</h2><button class="btn" data-a="pbini" style="margin-left:auto">Empezar de nuevo</button></div><p class="m">Escribile como si fueras un cliente. Usa tu inventario y las respuestas guardadas, y no se registra nada.</p><div class="chat" id="pb" aria-live="polite"></div><form class="bar" id="fp2" style="flex-wrap:nowrap"><input class="in" name="t" autocomplete="off" placeholder="Hola, ¿sigue disponible?" aria-label="Mensaje de prueba"><button class="btn pri">Enviar</button></form><p id="pbc" class="m"></p></section></div>`},
 
 usuarios(){const P=[['Ver inventario, entregas y cuotas',1],['Preparar publicaciones',1],['Registrar ventas',1],['Ver interesados','Solo los suyos'],['Ver ventas y clientes','Solo los suyos'],['Cargar y editar vehículos',0],['Ver costos y ganancias',0],['Cambiar precios',0],['Administrar usuarios',0]];
   return ph('Usuarios','Cada persona entra con su cuenta y ve solo lo que le corresponde.','<button class="btn pri" data-a="persona">+ Nueva persona</button>')+`<div class="two grow" style="align-items:stretch"><section class="box"><h2>Personas</h2>${[...S.usuarios].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(u=>{const yo=u.id===S.yo.uid;return`<div class="li" style="flex-wrap:wrap"><div style="flex:1 1 130px"><strong>${esc(u.nombre)}</strong><small>${esc(u.usuario||'')}${yo?' · Sos vos':u.activo?'':' · Sin acceso'}</small></div>${yo?'<span class="tag">Dueño</span>':`<select class="in" style="width:130px" data-c="urol" data-v="${u.id}" aria-label="Rol de ${esc(u.nombre)}">${op(Object.entries(ROL),u.rol)}</select><button class="btn" data-a="uact" data-v="${u.id}">${u.activo?'Quitar acceso':'Dar acceso'}</button>`}</div>`}).join('')}</section>
@@ -107,8 +113,8 @@ $('#zt').innerHTML=stock().sort((a,b)=>nom(a).localeCompare(nom(b))).map(v=>`<tr
 const conMarca=(v,d)=>v.pub!=='Sin publicar'&&['ent','c18','c36'].some(k=>k in d&&d[k]!==v[k])?{...d,viejo:true,desc:''}:d;
 
 /* ================= Menú y navegación ================= */
-const MN=[['resumen','Resumen'],['venta','Nueva venta'],['inventario','Inventario'],['precios','Precios en grupo'],['ventas','Ventas e ingresos'],['interesados','Interesados'],['clientes','Clientes'],['costos','Finanzas'],['publicaciones','Publicaciones'],['usuarios','Usuarios']],SB=[['costos','Costos y ganancias'],['stock','Valor del stock'],['invertido','Valor invertido']];
-const PRIV=['precios','costos','stock','invertido','usuarios'],ruta=()=>{const h=location.hash.slice(1);return VI[h]&&(D()||!PRIV.includes(h))?h:'resumen'};
+const MN=[['resumen','Resumen'],['venta','Nueva venta'],['inventario','Inventario'],['precios','Precios en grupo'],['ventas','Ventas e ingresos'],['interesados','Interesados'],['clientes','Clientes'],['costos','Finanzas'],['publicaciones','Publicaciones'],['bot','Bot'],['usuarios','Usuarios']],SB=[['costos','Costos y ganancias'],['stock','Valor del stock'],['invertido','Valor invertido']];
+const PRIV=['bot','precios','costos','stock','invertido','usuarios'],ruta=()=>{const h=location.hash.slice(1);return VI[h]&&(D()||!PRIV.includes(h))?h:'resumen'};
 function draw(top){
   const dentro=!!S.yo;$('#login').hidden=dentro;$('#shell').hidden=!dentro;pendiente=false;if(!dentro)return;
   const r=ruta(),cu=x=>x?'aria-current="page"':'';
@@ -117,13 +123,20 @@ function draw(top){
   $('#nav').innerHTML=MN.filter(([k])=>D()||!PRIV.includes(k)).map(([k,t])=>`<a href="#${k}" ${t==='Finanzas'?'':cu(k===r)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>${t}${k==='interesados'&&pend?`<b>${pend}</b>`:''}</a>`+(t==='Finanzas'?`<div class="sub">${SB.map(([a,b])=>`<a href="#${a}" ${cu(a===r)}>${b}</a>`).join('')}</div>`:'')).join('');
   const faltan=['vehiculos','ventas','interesados'].some(x=>!S.listo.has(x));
   $('#main').innerHTML=faltan?'<p class="m">Cargando…</p>':VI[r]();
-  zDraw();vDraw(true);document.querySelectorAll('#main canvas').forEach(c=>placa(c,by(c.dataset.p)));
+  zDraw();vDraw(true);pDraw();document.querySelectorAll('#main canvas').forEach(c=>placa(c,by(c.dataset.p)));
   if(top){$('#side').classList.remove('open');scrollTo(0,0)}
 }
 // Cuando llegan datos nuevos se redibuja, salvo que la persona esté escribiendo.
-const escribiendo=()=>!!$('#fv')||!!document.activeElement?.closest?.('#main input,#main textarea,#main select');
+const escribiendo=()=>!!$('#fv')||!!$('#fb')||!!document.activeElement?.closest?.('#main input,#main textarea,#main select');
 const refresca=()=>{if(escribiendo())pendiente=true;else draw()};
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendiente&&!escribiendo())draw()},150));
+
+/* ================= Prueba del bot ================= */
+let PB={estado:estadoNuevo(),m:[],r:null};
+const globos=m=>m.map(x=>`<div class="gl ${x.d}">${esc(x.t)}</div>`).join('');
+function pDraw(){const c=$('#pb');if(!c)return;const u=PB.m.at(-1);c.innerHTML=(globos(PB.m)||'<p class="m">La conversación aparece acá.</p>')+(u?.op?`<div class="ans">${u.op.map(o=>`<button class="btn" data-a="pbop" data-v="${esc(o.p)}">${esc(o.t)}</button>`).join('')}</div>`:'');c.scrollTop=c.scrollHeight;
+  const p=PB.r?.puntos||0;$('#pbc').innerHTML=PB.r?`Clasificación: <strong>${p>=60?'Interés alto':p>=30?'Interés medio':'Consulta general'}, ${p} puntos</strong>${PB.estado.humano?' · Derivado a una persona, el bot no contesta más':''}${PB.estado.pendientes.length?`<br>Para el asesor: ${PB.estado.pendientes.map(esc).join(' · ')}`:''}`:''}
+function pEnvia(texto,opcion){PB.m.push({d:'c',t:texto});PB.r=responder(PB.estado,{texto:opcion?'':texto,opcion},{vehiculos:S.vehiculos,conf:confBot()});PB.estado=PB.r.estado;PB.r.mensajes.forEach(x=>PB.m.push({d:'b',t:x.texto,op:x.opciones}));pDraw()}
 
 /* ================= Avisos, paneles y errores ================= */
 let tt;const toast=(t,ms=3500)=>{const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,ms)};
@@ -161,7 +174,9 @@ function editor(v){nueva=null;const e=v||{cat:F.cat||CATS[0],estado:'Disponible'
 function publicar(v){tmp={...v};const i=(k,x)=>`<label class="f">${x}<input class="in n" data-m data-t="${k}" inputmode="numeric" value="${mil(v[k])}"></label>`;
   abre(`<section class="dr" role="dialog" aria-modal="true" aria-label="Preparar publicación"><header><h2>Preparar publicación</h2>${tP(v)}${X}</header><div class="db"><div class="post">${cv(v)}</div>${D()?`<div class="g3">${i('ent','Entrega ($)')+i('c18','18 cuotas de ($)')+i('c36','36 cuotas de ($)')}</div>`:''}<label class="f">Texto<textarea class="in" id="txt" rows="10">${esc(v.desc||desc(v))}</textarea></label><div class="bar"><button class="btn" data-a="copiar">Copiar texto</button><button class="btn" data-a="bajar">Descargar placa</button></div><p class="m">Descargá la placa, copiá el texto y subilos a Facebook o a Marketplace. Después marcala como publicada.</p></div><footer><button class="btn" data-a="lista" data-v="${v.id}" data-p="Preparado">Guardar como preparada</button><button class="btn pri" data-a="lista" data-v="${v.id}" data-p="Publicado">Ya la publiqué</button></footer></section>`);placa($('#ov canvas'),tmp)}
 function interesado(){abre(`<form class="dr" id="fi" role="dialog" aria-modal="true" aria-label="Nuevo interesado"><header><h2>Nuevo interesado</h2>${X}</header><div class="db"><div class="g"><label class="f">Nombre<input class="in" name="nombre" required></label><label class="f">Teléfono<input class="in" name="telefono" inputmode="tel"></label><label class="f">Vehículo<select class="in" name="vehiculo">${op([['','Ninguno puntual'],...stock().map(v=>[v.id,nom(v)])])}</select></label><label class="f">Por dónde consultó<select class="in" name="origen">${op(['WhatsApp','Marketplace','Página de Facebook','Instagram','En el local','Teléfono'])}</select></label></div><div><h2>¿Qué respondió?</h2>${Object.entries(PT).map(([t,p])=>`<label class="chk"><input type="checkbox" name="r" value="${t}">${t}<span class="n">+${p}</span></label>`).join('')}</div><label class="f">Nota<textarea class="in" name="nota" rows="3" placeholder="Opcional"></textarea></label></div><footer><button type="button" class="btn" data-a="cerrar">Cancelar</button><button class="btn pri">Guardar</button></footer></form>`)}
-function nuevaPersona(){abre(`<form class="dr" id="fu" autocomplete="off" role="dialog" aria-modal="true" aria-label="Nueva persona"><header><h2>Nueva persona</h2>${X}</header><div class="db"><label class="f">Nombre y apellido<input class="in" name="nombre" required></label><label class="f">Usuario para entrar<input class="in" name="usuario" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ej. daniel.benitez"><small>Sin espacios ni acentos. También puede ser un correo.</small></label><label class="f">Contraseña inicial<input class="in" name="clave" type="password" minlength="8" required autocomplete="new-password"><small>Al menos 8 caracteres. Pedile que la cambie al entrar.</small></label><label class="f">Rol<select class="in" name="rol">${op([['vendedor','Vendedor'],['dueno','Dueño']],'vendedor')}</select></label></div><footer><button type="button" class="btn" data-a="cerrar">Cancelar</button><button class="btn pri">Crear</button></footer></form>`)}
+async function verChat(id){const l=S.interesados.find(l=>l.id===id);let c;try{c=await datos.leerChat(id)}catch(e){return toast(queError(e),6000)}if(!c)return toast('No encontré la conversación.');
+  abre(`<section class="dr" role="dialog" aria-modal="true" aria-label="Conversación"><header><h2>${esc(l?.nombre||'Conversación')}</h2><span class="tag ${c.humano?'wa':'ok'}">${c.humano?'Sigue una persona':'Contesta el bot'}</span>${X}</header><div class="db"><div class="chat alto">${globos(c.mensajes)}</div><p class="m">Para contestarle, escribile desde los mensajes de la página de Facebook. Cuando lo hagas, el bot deja de responder en esa conversación.</p></div>${D()?`<footer><button class="btn" data-a="pausa" data-v="${id}" data-h="${c.humano?0:1}">${c.humano?'Que vuelva a contestar el bot':'Pausar el bot'}</button></footer>`:''}</section>`);const z=$('#ov .chat');z.scrollTop=z.scrollHeight}
+function nuevaPersona(){abre(`<form class="dr" id="fu" autocomplete="off" role="dialog" aria-modal="true" aria-label="Nueva persona"><header><h2>Nueva persona</h2>${X}</header><div class="db"><label class="f">Nombre y apellido<input class="in" name="nombre" required></label><label class="f">Usuario para entrar<input class="in" name="usuario" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ej. daniel.benitez"><small>Sin espacios ni acentos. También puede ser un correo.</small></label><label class="f">Contraseña inicial<input class="in" name="clave" type="password" minlength="8" required autocomplete="new-password"><small>Al menos 8 caracteres. Pedile que la cambie al entrar.</small></label><label class="f">Rol<select class="in" name="rol">${op([['vendedor','Vendedor'],['dueno','Dueño'],['bot','Bot (para Messenger)']],'vendedor')}</select></label></div><footer><button type="button" class="btn" data-a="cerrar">Cancelar</button><button class="btn pri">Crear</button></footer></form>`)}
 function miClave(){abre(`<form class="dr" id="fk" role="dialog" aria-modal="true" aria-label="Cambiar contraseña"><header><h2>Cambiar contraseña</h2>${X}</header><div class="db"><label class="f">Contraseña actual<input class="in" name="actual" type="password" required autocomplete="current-password"></label><label class="f">Contraseña nueva<input class="in" name="nueva" type="password" minlength="8" required autocomplete="new-password"><small>Al menos 8 caracteres.</small></label><label class="f">Repetí la nueva<input class="in" name="otra" type="password" minlength="8" required autocomplete="new-password"></label></div><footer><button type="button" class="btn" data-a="cerrar">Cancelar</button><button class="btn pri">Guardar</button></footer></form>`)}
 function vDraw(precio){const v=by($('#vv')?.value);if(!v)return;elegido=v.id;if(precio)$('#vp').value=v.precio?mil(v.precio):'';$('#vr').innerHTML=`${pic(v)}<h2>${esc(nom(v))}</h2><dl>${[['Entrega',$$(v.ent)],['18 cuotas de',$$(v.c18)],['36 cuotas de',$$(v.c36)],['Precio de lista',v.precio?$$(v.precio):'Sin cargar'],...(D()?[['Costo',costo(v.id)?$$(costo(v.id)):'Sin cargar']]:[])].map(([a,b])=>`<dt>${a}</dt><dd class="n">${b}</dd>`).join('')}</dl>`;
   grande(v).then(g=>{const im=$('#vr img');if(g&&im&&elegido===v.id)im.src=g})}
@@ -170,7 +185,10 @@ function vDraw(precio){const v=by($('#vv')?.value);if(!v)return;elegido=v.id;if(
 const INICIALES=[['fiorino','Fiorino','Endurance MT','Blanco',12300000,1482240,1081200,'base'],['strada','Strada','Freedom','Blanco',16950000,1482000,1081200,'base'],['toro','Toro','Freedom','Negro',23450000,1574160,1125880,'base'],['pulse','Pulse','Impetus 1.0 CVT','Blanco',22105000,1482240,1081200,'corte'],['cronos','Cronos','Drive 1.3 CVT','Gris',13300000,1574160,1125880,'corte'],['titano','Titano','Freedom Plus','Rojo',28500000,2273250,1651300,'corte']]
   .map(([id,modelo,version,color,ent,c18,c36,t])=>({id,cat:CATS[0],marca:'Fiat',modelo,version,color,anio:0,km:0,ent,c18,c36,precio:0,estado:'Disponible',pub:'Sin publicar',viejo:false,desc:'',img:`img/${id}.jpg`,[t]:`img/${id}-${t}.${t==='base'?'jpg':'webp'}`}));
 const A={
-  cerrar:cierra,nuevo:()=>editor(),editar:(b,x)=>editor(by(x)),publicar:(b,x)=>publicar(by(x)),interesado,persona:nuevaPersona,clave:miClave,
+  cerrar:cierra,pbini:()=>{PB={estado:estadoNuevo(),m:[],r:null};pDraw()},pbop:(b,x)=>pEnvia(b.textContent,x),
+  chat:(b,x)=>verChat(x),
+  pausa:async(b,x)=>{const h=b.dataset.h==='1';if(await hacer(b,()=>datos.pausarChat(x,h),h?'Bot en pausa para esta persona':'El bot vuelve a contestarle'))verChat(x)},
+nuevo:()=>editor(),editar:(b,x)=>editor(by(x)),publicar:(b,x)=>publicar(by(x)),interesado,persona:nuevaPersona,clave:miClave,
   cat:(b,x)=>{F.cat=F.cat===x?'':x;draw()},
   todo:()=>{F.cat=F.est=F.q='';$('#q').value='';draw()},
   iniciales:b=>hacer(b,()=>datos.cargarIniciales(INICIALES),'Se cargaron los seis Fiat. Falta el precio de lista y el costo.'),
@@ -194,7 +212,7 @@ document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c,x=t.
   if(c==='est'){F.est=t.value;t.blur();draw()}
   if(c==='estado'){if(t.value==='Vendido'){elegido=x;t.blur();location.hash='venta';return}const v=t.value;t.blur();if(!await hacer(null,()=>datos.cambiarVehiculo(x,{estado:v}),'Estado actualizado'))draw()}
   if(c==='zc'){t.checked?Z.sel.add(x):Z.sel.delete(x);zDraw()}
-  if(c==='asig'){const v=t.value;t.blur();if(!await hacer(null,()=>datos.cambiarInteresado(x,{vendedor:v}),v?`Asignado a ${persona(v)}`:'Quedó sin asignar'))draw()}
+  if(c==='asig'){const v=t.value;t.blur();if(!await hacer(null,()=>datos.asignarInteresado(x,v),v?`Asignado a ${persona(v)}`:'Quedó sin asignar'))draw()}
   if(c==='urol'){const v=t.value;t.blur();if(!await hacer(null,()=>datos.cambiarUsuario(x,{rol:v}),'Rol actualizado'))draw()}
   if(c==='costo'){pendiente=true;hacer(null,()=>datos.guardarCosto(x,num(t.value)),'Costo guardado')}
   if(t.id==='vv')vDraw(true);
@@ -204,6 +222,8 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='fe'){const v=by(f.dataset.v),c=num(d.costo);delete d.costo;for(const k of['anio','km','ent','c18','c36','precio'])d[k]=num(d[k]);for(const k of['marca','modelo','version','color'])d[k]=d[k].trim();
     const x=v?conMarca(v,d):{...d,pub:'Sin publicar',viejo:false,desc:''};
     if(await hacer(b,()=>datos.guardarVehiculo(v?.id,x,c,nueva),'Vehículo guardado')){cierra();if(ruta()!=='inventario'&&!v)location.hash='inventario'}}
+  if(f.id==='fp2'){const t=d.t.trim();if(t){f.reset();pEnvia(t)}return}
+  if(f.id==='fb'){d.activo=f.activo.checked;for(const k in d)if(typeof d[k]==='string')d[k]=d[k].trim();await hacer(b,()=>datos.guardarBot(d),'Respuestas guardadas');return}
   if(f.id==='fi'){const r=[...f.querySelectorAll('[name=r]:checked')].map(x=>x.value);delete d.r;if(await hacer(b,()=>datos.agregarInteresado({...d,nombre:d.nombre.trim(),respuestas:r,llamado:false,vendedor:D()?'':S.yo.uid}),'Interesado guardado'))cierra()}
   if(f.id==='fu'){d.usuario=d.usuario.trim().toLowerCase();if(!/^[a-z0-9._-]+(@[a-z0-9.-]+\.[a-z]{2,})?$/.test(d.usuario))return toast('El usuario solo puede tener letras sin acento, números, puntos y guiones.',6000);if(await hacer(b,()=>datos.crearUsuario({...d,nombre:d.nombre.trim()}),`${d.nombre.trim()} ya puede entrar`))cierra()}
   if(f.id==='fk'){if(d.nueva!==d.otra)return toast('Las dos contraseñas nuevas no coinciden.',6000);if(await hacer(b,()=>datos.cambiarClave(d.actual,d.nueva),'Contraseña cambiada'))cierra()}
@@ -225,12 +245,13 @@ async function ingresar(){mal();boton('INGRESANDO…',true);const u=$('#us').val
 function limpiar(){cortar?.();cortarPerfil?.();cortar=cortarPerfil=null;S=VACIO();Z.sel=new Set;Z.val='';F.cat=F.est=F.q=elegido='';$('#q').value='';cierra()}
 $('#salir').onclick=()=>datos.salir();
 async function sinAcceso(t){await datos.salir();mal(t)}
-const falla=e=>{console.error(e);if(S.yo)toast(queError(e),6000)};
+const falla=(e,n)=>{console.error(n,e);if(S.yo)toast(e.code==='permission-denied'?'Falta publicar en Firebase la última versión de las reglas.':queError(e),8000)};
 datos.alCambiarSesion(uid=>{limpiar();draw();
   if(!uid){recu();boton('INGRESAR',false);return}
   boton('INGRESANDO…',true);
   cortarPerfil=datos.escucharPerfil(uid,p=>{
     if(!p)return sinAcceso('Tu usuario todavía no tiene acceso al sistema. Pedíselo al dueño.');
+    if(p.rol==='bot')return sinAcceso('Ese usuario es del bot y no puede entrar al sistema.');
     if(!p.activo)return sinAcceso('Tu usuario ya no tiene acceso. Consultá con el dueño.');
     const nuevo=!S.yo||S.yo.rol!==p.rol;S.yo=p;
     if(nuevo){cortar?.();S={...VACIO(),yo:p};cortar=datos.escuchar(p,(n,filas)=>{S[n]=filas;S.listo.add(n);refresca()},falla);if(!location.hash)location.hash='resumen';draw(1)}else refresca();

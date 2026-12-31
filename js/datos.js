@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js";
 import {
   initializeFirestore, collection, doc, getDoc, onSnapshot, query, where,
-  setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, serverTimestamp
+  setDoc, updateDoc, writeBatch, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -49,10 +49,10 @@ export function escuchar(perfil, aviso, error) {
     vehiculos: collection(db, "vehiculos"),
     ventas: mias("ventas"),
     interesados: mias("interesados"),
-    ...(dueno ? { costos: collection(db, "costos"), usuarios: collection(db, "usuarios") } : {})
+    ...(dueno ? { costos: collection(db, "costos"), usuarios: collection(db, "usuarios"), config: collection(db, "config") } : {})
   };
   const cortes = Object.entries(fuentes).map(([nombre, f]) =>
-    onSnapshot(f, s => aviso(nombre, s.docs.map(d => ({ ...d.data(), id: d.id }))), error));
+    onSnapshot(f, s => aviso(nombre, s.docs.map(d => ({ ...d.data(), id: d.id }))), e => error(e, nombre)));
   return () => cortes.forEach(c => c());
 }
 
@@ -114,7 +114,28 @@ export const anularVenta = venta => runTransaction(db, async t => {
 /* ---------- Interesados ---------- */
 export const agregarInteresado = datos => setDoc(nuevoRef("interesados"), { ...datos, creado: serverTimestamp() });
 export const cambiarInteresado = (id, datos) => updateDoc(ref("interesados", id), datos);
-export const borrarInteresado = id => deleteDoc(ref("interesados", id));
+// Los que llegan por el bot tienen además su conversación, con el mismo id.
+const delBot = id => id.startsWith("fb_");
+export async function asignarInteresado(id, vendedor) {
+  const lote = writeBatch(db);
+  lote.update(ref("interesados", id), { vendedor });
+  if (delBot(id)) lote.update(ref("chats", id), { vendedor });
+  await lote.commit();
+}
+export async function borrarInteresado(id) {
+  const lote = writeBatch(db);
+  lote.delete(ref("interesados", id));
+  if (delBot(id)) lote.delete(ref("chats", id));
+  await lote.commit();
+}
+
+/* ---------- Bot ---------- */
+export const guardarBot = datos => setDoc(ref("config", "bot"), datos);
+export const pausarChat = (id, humano) => updateDoc(ref("chats", id), { humano });
+export async function leerChat(id) {
+  const d = await getDoc(ref("chats", id));
+  return d.exists() ? { ...d.data(), mensajes: JSON.parse(d.data().mensajes || "[]") } : null;
+}
 
 /* ---------- Usuarios ---------- */
 // Se crea con una conexión aparte para no cerrar la sesión del dueño.
